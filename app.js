@@ -11,7 +11,8 @@ const H=[['prayer','Five daily prayers',[]],
 ['ai','AI automation learning',[min,['topic','Topic (n8n, agents, APIs…)'],notes]]];
 const $=s=>document.querySelector(s),view=$('#view');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>`&#${c.charCodeAt(0)};`);
-const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka'}).format(new Date());
+const dhaka=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Dhaka'});
+const today=()=>dhaka.format(new Date());
 const add=(d,n)=>new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
 const range=(a,b)=>{const r=[];for(;a<=b;a=add(a,1))r.push(a);return r};
 const YEAR=range('2027-01-01','2027-12-31');
@@ -21,11 +22,24 @@ let db,days={},meta={theme:'auto'},sel=clamp(today()),tab='day',month=+sel.slice
 const req=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const put=(k,v)=>new Promise((ok,no)=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=ok;t.onabort=()=>{alert('Could not save. Check phone storage.');no(t.error)}});
 
+// Debounced auto-save: days is updated at once, the database 450ms after typing stops.
+const dirty=new Set();let timer;
+function flush(){clearTimeout(timer);if(!db||!dirty.size)return;
+const batch=[...dirty];dirty.clear();
+const fail=()=>{batch.forEach(d=>dirty.add(d));alert('Could not save. Check phone storage.')};
+try{const t=db.transaction('kv','readwrite'),s=t.objectStore('kv');
+for(const d of batch)if(days[d])s.put(structuredClone(days[d]),d);
+t.onabort=fail;t.commit?.()}catch{fail()}}
+function queue(d){dirty.add(d);clearTimeout(timer);timer=setTimeout(flush,450)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState=='hidden')flush()});
+addEventListener('pagehide',flush);
+view.addEventListener('focusout',flush);
+
 const val=(r,id)=>id=='prayer'?P.filter(p=>r?.p?.[p]).length/5:r?.[id]?.done?1:0;
 const pct=d=>Math.round(H.reduce((s,h)=>s+val(days[d],h[0]),0)/8*100);
-const past=list=>list.filter(d=>d<=today());
+const past=list=>{const t=today();return list.filter(d=>d<=t)};
 const avg=list=>list.length?Math.round(list.reduce((s,d)=>s+pct(d),0)/list.length):0;
-function streaks(test){let run=0,best=0,cur=0;for(const d of past(YEAR)){if(test(d)){run++}else if(d!=today())run=0;best=Math.max(best,run);cur=run}return[cur,best]}
+function streaks(test){let run=0,best=0,cur=0;const t=today();for(const d of past(YEAR)){if(test(d)){run++}else if(d!=t)run=0;best=Math.max(best,run);cur=run}return[cur,best]}
 const sleepMin=s=>{if(!s?.bed||!s?.wake)return 0;const m=t=>t.split(':')[0]*60+ +t.split(':')[1];return(m(s.wake)-m(s.bed)+1440)%1440};
 const hm=m=>`${Math.floor(m/60)}h ${Math.round(m%60)}m`;
 const nice=d=>new Date(d).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'long',year:'numeric'});
@@ -65,7 +79,7 @@ return `<div class="row no-print">${['day','week','month'].map(x=>`<button data-
 
 function setView(){return `<section>${favCard()}</section><section><label>Theme<select id="theme">${['auto','light','dark'].map(x=>`<option ${x==meta.theme?'selected':''}>${x}</option>`).join('')}</select></label></section>
 <section><h2>Backup</h2><p>Last backup: ${meta.backup||'never'}. Export weekly and keep a copy off this phone.</p><button id="export">Export backup</button><label>Restore a backup<input type="file" id="import" accept=".json,application/json"></label><button id="reset">Reset all data</button></section>
-<section><h2>Install on Android</h2><p>Open the HTTPS (or localhost) address in Chrome, tap ⋮, then “Install app” or “Add to Home screen”.</p><h2>About</h2><p>Version 2. Your records stay on this device.</p></section>`}
+<section><h2>About</h2><p>Version 2. Your records stay on this device.</p></section>`}
 
 function render(){document.documentElement.dataset.theme=meta.theme=='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):meta.theme;
 $('#today').textContent=nice(today())+' (Dhaka)';
@@ -75,9 +89,11 @@ document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.v==tab?
 view.addEventListener('input',e=>{const {h,k}=e.target.dataset;if(!h)return;const t=e.target;
 if(t.type=='number'&&t.value!=='')t.value=Math.min(1440,Math.max(0,+t.value));
 const r=days[sel]||={};(r[h]||={})[k]=t.type=='checkbox'?t.checked:t.value;
-put(sel,r);$('#stats').innerHTML=stats();if(band(pct(sel))!=curBand)$('#rem').innerHTML=remCard();$('#slept').textContent='Slept: '+hm(sleepMin(r.sleep))});
+queue(sel);
+if(h=='sleep')$('#slept').textContent='Slept: '+hm(sleepMin(r.sleep));
+if(t.type=='checkbox'){$('#stats').innerHTML=stats();if(band(pct(sel))!=curBand)$('#rem').innerHTML=remCard()}});
 
-view.addEventListener('change',async e=>{const t=e.target;
+view.addEventListener('change',async e=>{const t=e.target;flush();
 if(t.id=='theme'){meta.theme=t.value;await put('meta',meta);render()}
 if(t.id=='import'&&t.files[0]){try{const b=JSON.parse(await t.files[0].text());
 const list=Object.entries(b.days);
@@ -86,7 +102,7 @@ const clash=list.filter(([d])=>days[d]).length;
 if(confirm(`Merge ${list.length} days? ${clash} existing days will be replaced by the backup. Other days are kept.`)){for(const [d,r] of list){days[d]=r;await put(d,r)}meta.favs=[...new Set([...(meta.favs||[]),...(b.meta?.favs||[])])];await put('meta',meta);alert('Backup restored.')}}
 catch{alert('This is not a valid tracker backup. Nothing was changed.')}render()}});
 
-document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;flush();
 if(d.v)tab=d.v;
 else if(d.go)sel=clamp(add(sel,+d.go));
 else if(d.m)month=Math.min(12,Math.max(1,month+ +d.m));
