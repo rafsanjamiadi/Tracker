@@ -95,7 +95,7 @@ return `<p>শুরু: ${bnDate(YEAR[0])} · এই দিন: ${bnDate(sel)} 
 <h2>১৪ দিনের অগ্রগতি</h2>${line(last)}
 <table>`+H.map(([id,name,f])=>`<tr><th>${name}</th><td>${id=='prayer'?P.map(x=>`${x}: ${r.p?.[x]?'✓':'–'}`).join('<br>'):r[id]?.done?'✓ Done':'–'}${detail(id,r)}${f.map(([k,l])=>r[id]?.[k]?`<br>${l}: ${esc(r[id][k])}`:'').join('')}${id=='sleep'?`<br>Slept: ${hm(sleepMin(r.sleep))}`:''}</td></tr>`).join('')+`</table>`}
 
-function dayView(){const r=days[sel]||{};return `<section class="hello"><h2>হাই রাফসান! 👋</h2><p>কেমন আছো? আজকের দিনটা সুন্দর হোক।</p></section><section id="stats">${stats()}</section><section id="graph">${graph()}</section>
+function dayView(){const r=days[sel]||{};return `<section class="hello"><h2>হাই রাফসান! 👋</h2><p>কেমন আছো?</p></section><section id="stats">${stats()}</section><section id="graph">${graph()}</section>
 <section><div class="row"><button data-go="-1" aria-label="Previous day">‹</button><h2>${nice(sel)}</h2><button data-go="1" aria-label="Next day">›</button></div></section>`+
 H.map(([id,name,f])=>`<section><h2>${name}</h2>${id=='prayer'?P.map(p=>box('p',p,p,r.p?.[p])).join(''):box(id,'done','Completed',r[id]?.done)}${body(id,r)}${f.map(x=>input(r,id,x)).join('')}${id=='sleep'?`<p id="slept">Slept: ${hm(sleepMin(r.sleep))}</p>`:''}</section>`).join('')+
 `<section><h2>Content creation</h2><p id="goal">${weekGoal()}</p>${listView(r,'content','Add video')}</section><section id="rem">${remCard()}</section><section>${duaCard()}</section><section>${input(r,'day',['notes','Personal notes for the day','area'])}<p>Changes save automatically.</p></section>`}
