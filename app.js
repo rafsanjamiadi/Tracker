@@ -73,7 +73,29 @@ function weekGoal(){const s=monday(sel),n=range(s,add(s,6)).reduce((t,d)=>t+(day
 view.addEventListener('input',e=>{const t=e.target,{l,i,k}=t.dataset;if(!l)return;const r=days[sel]||={},a=listOf(r,l);a[i][k]=t.value;
 if(l=='hsc'){r.hsc.min=sum(a.map(x=>x.min));$('#sum-hsc').textContent='Total: '+hm(+r.hsc.min||0)}if(l=='content')$('#goal').textContent=weekGoal();queue(sel)});
 
-function dayView(){const r=days[sel]||{};return `<section class="hello"><h2>হাই রাফসান! 👋</h2><p>কেমন আছো? আজকের দিনটা সুন্দর হোক।</p></section><section id="stats">${stats()}</section>
+let gmode='month';
+const MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const bn=n=>Number(n).toLocaleString('bn-BD');
+const bnDate=d=>new Date(d).toLocaleDateString('bn-BD',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'});
+function line(list){const x=i=>28+i*274/Math.max(1,list.length-1),y=v=>108-v;
+const pts=list.map((d,i)=>days[d]&&d<=today()?[x(i),y(pct(d)),d]:null).filter(Boolean);
+return `<svg viewBox="0 0 310 124" width="100%" role="img" aria-label="Progress graph">${[0,50,100].map(v=>`<path d="M28 ${y(v)}H302" stroke="var(--line)"/><text x="0" y="${y(v)+3}" font-size="9" fill="currentColor">${v}%</text>`).join('')}<polyline fill="none" stroke="var(--acc)" stroke-width="2" points="${pts.map(p=>p[0]+','+p[1]).join(' ')}"/>${pts.map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.5" fill="var(--acc)"/>`).join('')}<text x="28" y="122" font-size="9" fill="currentColor">${+list[0].slice(8)} ${MON[list[0].slice(5,7)-1]}</text><text x="302" y="122" text-anchor="end" font-size="9" fill="currentColor">${+list.at(-1).slice(8)} ${MON[list.at(-1).slice(5,7)-1]}</text></svg>`}
+const bar=(name,v,i)=>`<div class="bar"><span>${name}</span><i><u style="width:${v}%;background:var(--c${i%5})"></u></i><span>${v}%</span></div>`;
+function graph(){let h;
+if(gmode=='day')h=H.map(([id,name],i)=>bar(name,Math.round(val(days[sel],id)*100),i)).join('');
+else if(gmode=='month')h=line(YEAR.filter(d=>d.slice(0,7)==sel.slice(0,7)));
+else h=MON.map((m,i)=>{const p=past(YEAR.filter(d=>+d.slice(5,7)==i+1));return bar(m,p.some(d=>days[d])?avg(p):0,i)}).join('');
+return `<h2>Progress graph</h2><div class="row">${[['day','Day'],['month','Month'],['year','Year']].map(([k,n])=>`<button data-g="${k}" class="${k==gmode?'on':''}">${n}</button>`).join('')}</div>${h}`}
+function dailyReport(){const r=days[sel]||{},p=pct(sel),study=['hsc','ielts','ai'].reduce((t,h)=>t+(+r[h]?.min||0),0),n=YEAR.indexOf(sel);
+const last=YEAR.slice(Math.max(0,n-13),Math.max(2,n+1));
+return `<p>শুরু: ${bnDate(YEAR[0])} · এই দিন: ${bnDate(sel)} (${bn(n+1)} নম্বর দিন)</p>
+<div class="top"><svg viewBox="0 0 42 42" width="130" height="130"><circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--line)" stroke-width="5"/><circle cx="21" cy="21" r="15.9" fill="none" stroke="var(--acc)" stroke-width="5" stroke-dasharray="${p} 100" transform="rotate(-90 21 21)"/><text x="21" y="24" text-anchor="middle" font-size="8" fill="currentColor">${bn(p)}%</text></svg>
+<div><p>ঘুমাতে গেছি: <b>${esc(r.sleep?.bed)||'–'}</b><br>ঘুম থেকে উঠেছি: <b>${esc(r.sleep?.wake)||'–'}</b><br>মোট ঘুম: <b>${hm(sleepMin(r.sleep))}</b><br>মোট পড়া ও শেখা: <b>${hm(study)}</b></p></div></div>
+<p>${P.map(x=>`${x}: <b>${r.p?.[x]?'✓ পড়েছি':'মার্ক করা হয়নি'}</b>`).join(' · ')}</p>
+<h2>১৪ দিনের অগ্রগতি</h2>${line(last)}
+<table>`+H.map(([id,name,f])=>`<tr><th>${name}</th><td>${id=='prayer'?P.map(x=>`${x}: ${r.p?.[x]?'✓':'–'}`).join('<br>'):r[id]?.done?'✓ Done':'–'}${detail(id,r)}${f.map(([k,l])=>r[id]?.[k]?`<br>${l}: ${esc(r[id][k])}`:'').join('')}${id=='sleep'?`<br>Slept: ${hm(sleepMin(r.sleep))}`:''}</td></tr>`).join('')+`</table>`}
+
+function dayView(){const r=days[sel]||{};return `<section class="hello"><h2>হাই রাফসান! 👋</h2><p>কেমন আছো? আজকের দিনটা সুন্দর হোক।</p></section><section id="stats">${stats()}</section><section id="graph">${graph()}</section>
 <section><div class="row"><button data-go="-1" aria-label="Previous day">‹</button><h2>${nice(sel)}</h2><button data-go="1" aria-label="Next day">›</button></div></section>`+
 H.map(([id,name,f])=>`<section><h2>${name}</h2>${id=='prayer'?P.map(p=>box('p',p,p,r.p?.[p])).join(''):box(id,'done','Completed',r[id]?.done)}${body(id,r)}${f.map(x=>input(r,id,x)).join('')}${id=='sleep'?`<p id="slept">Slept: ${hm(sleepMin(r.sleep))}</p>`:''}</section>`).join('')+
 `<section><h2>Content creation</h2><p id="goal">${weekGoal()}</p>${listView(r,'content','Add video')}</section><section id="rem">${remCard()}</section><section>${duaCard()}</section><section>${input(r,'day',['notes','Personal notes for the day','area'])}<p>Changes save automatically.</p></section>`}
@@ -88,7 +110,7 @@ if(period=='week'){const s=add(sel,-((new Date(sel).getUTCDay()+6)%7));list=rang
 if(period=='month')list=YEAR.filter(d=>d.slice(0,7)==sel.slice(0,7));
 const total=h=>list.reduce((s,d)=>s+(+days[d]?.[h]?.min||0),0),slept=list.map(d=>sleepMin(days[d]?.sleep)).filter(Boolean),p=past(list);
 let body;
-if(period=='day'){const r=days[sel]||{};body='<table>'+H.map(([id,name,f])=>`<tr><th>${name}</th><td>${id=='prayer'?P.map(x=>`${x}: ${r.p?.[x]?'✓':'–'}`).join('<br>'):r[id]?.done?'✓ Done':'–'}${detail(id,r)}${f.map(([k,l])=>r[id]?.[k]?`<br>${l}: ${esc(r[id][k])}`:'').join('')}${id=='sleep'?`<br>Slept: ${hm(sleepMin(r.sleep))}`:''}</td></tr>`).join('')+`</table><p>Content: ${(r.content||[]).map(x=>esc([x.title,x.platform,x.status].join(' · '))).join('; ')||'–'}</p><p>Notes: ${esc(r.day?.notes)}</p>`}
+if(period=='day')body=dailyReport();
 else body=`<table><tr><th>Habit</th><th>Total done</th><th>Study / activity time</th></tr>${H.map(([id,name])=>`<tr><td>${name}</td><td>${+list.reduce((s,d)=>s+val(days[d],id),0).toFixed(1)} of ${list.length}</td><td>${['ex','hsc','ielts','ai','quran'].includes(id)?hm(total(id)):'–'}</td></tr>`).join('')}</table>
 <p>Average sleep: ${slept.length?hm(slept.reduce((a,b)=>a+b)/slept.length):'no data'} (${slept.length} nights)</p>
 ${period=='week'?`<p>${weekGoal()}</p>`:''}<table><tr><th>Date</th><th>Status</th></tr>${list.map(d=>`<tr><td>${nice(d)}</td><td>${d>today()&&!days[d]?'Upcoming':days[d]?pct(d)+'%':'Untracked'}</td></tr>`).join('')}</table>`;
@@ -97,7 +119,7 @@ return `<div class="row no-print">${['day','week','month'].map(x=>`<button data-
 
 function setView(){return `<section>${favCard()}</section><section><label>Theme<select id="theme">${['auto','light','dark'].map(x=>`<option ${x==meta.theme?'selected':''}>${x}</option>`).join('')}</select></label></section>
 <section><h2>Backup</h2><p>Last backup: ${meta.backup||'never'}. Export weekly and keep a copy off this phone.</p><button id="export">Export backup</button><label>Restore a backup<input type="file" id="import" accept=".json,application/json"></label><button id="reset">Reset all data</button></section>
-<section><h2>About</h2><p>Version 3. Your records stay on this device.</p></section>`}
+<section><h2>About</h2><p>Version 4. Your records stay on this device.</p></section>`}
 
 function render(){document.documentElement.dataset.theme=meta.theme=='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):meta.theme;
 $('#today').textContent=nice(today())+' (Dhaka)';
@@ -110,7 +132,7 @@ const r=days[sel]||={};if(h=='ielts'&&k!='done')skills(r);(r[h]||={})[k]=t.type=
 if(h=='ielts'&&k!='done'){r.ielts.min=sum(SK.map(([s])=>r.ielts[s+'Min']));$('#sum-ielts').textContent='Total: '+hm(+r.ielts.min||0)}
 queue(sel);
 if(h=='sleep')$('#slept').textContent='Slept: '+hm(sleepMin(r.sleep));
-if(t.type=='checkbox'){$('#stats').innerHTML=stats();if(band(pct(sel))!=curBand)$('#rem').innerHTML=remCard()}});
+if(t.type=='checkbox'){$('#stats').innerHTML=stats();$('#graph').innerHTML=graph();if(band(pct(sel))!=curBand)$('#rem').innerHTML=remCard()}});
 
 view.addEventListener('change',async e=>{const t=e.target;flush();
 if(t.id=='theme'){meta.theme=t.value;await put('meta',meta);render()}
@@ -127,6 +149,7 @@ else if(d.go)sel=clamp(add(sel,+d.go));
 else if(d.m)month=Math.min(12,Math.max(1,month+ +d.m));
 else if(d.d){sel=d.d;tab='day';scrollTo(0,0)}
 else if(d.p)period=d.p;
+else if(d.g)gmode=d.g;
 else if(d.add){listOf(days[sel]||={},d.add).push(d.add=='hsc'?{subject:'',min:'',note:''}:{title:'',platform:'YouTube',status:'Idea',link:'',note:''});queue(sel);flush()}
 else if(d.del){if(!confirm('Delete this entry?'))return;const a=listOf(days[sel],d.del);a.splice(+d.i,1);if(d.del=='hsc')days[sel].hsc.min=sum(a.map(x=>x.min));queue(sel);flush()}
 else if(b.id=='print')return print();
